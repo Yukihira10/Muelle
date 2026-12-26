@@ -44,7 +44,53 @@ use super::{
     window::{ISLAND_HOOK_WINDOW, hit_zones, outside_click_proc},
 };
 
+// Ignore stale bar bounds during display changes and never take space
+// from a work area that already clears the entire bar.
+fn missing_top_strip(strip: RECT, screen: RECT, work_top: i32) -> bool {
+    strip.left == screen.left
+        && strip.right == screen.right
+        && strip.top == screen.top
+        && strip.bottom > strip.top
+        && strip.bottom <= screen.bottom
+        && work_top < strip.bottom
+}
+
 impl MenuBar {
+    /// On unlock the shell may have forgotten a strip on any display.
+    /// Stay out of our own settings broadcasts and never move the app.
+    pub(crate) fn repair_work_areas(&mut self) {
+        self.repair_work_area();
+        for mirror in &mut self.mirrors {
+            mirror.repair_work_area();
+        }
+    }
+
+    pub(crate) fn repair_work_area(&mut self) {
+        if self.invalidate_missing_strip()
+            && let Some(appbar) = &mut self.appbar
+        {
+            appbar.reserve(Edge::Top, self.bounds, self.bounds.bottom - self.bounds.top);
+        }
+    }
+
+    pub(super) fn invalidate_missing_strip(&mut self) -> bool {
+        let Some(strip) = self.reserved_strip() else {
+            return false;
+        };
+        let origin = POINT {
+            x: strip.left,
+            y: strip.top,
+        };
+        if let Some(monitor) = system::monitor_at(origin)
+            && missing_top_strip(strip, monitor.screen, monitor.work_top)
+            && let Some(appbar) = &mut self.appbar
+        {
+            appbar.invalidate();
+            return true;
+        }
+        false
+    }
+
     /// The pointer reached the top edge or left the bar.
     pub fn hover(&mut self, gfx: &Gfx, inside: bool) -> Result<()> {
         if (self.volume_drag.is_some()
@@ -56,6 +102,7 @@ impl MenuBar {
             return Ok(());
         }
         if !inside {
+            self.clear_tray_tip();
             self.cancel_island_hover();
         }
         // A notice keeps the bar down until it is answered or expires.
@@ -354,9 +401,41 @@ impl MenuBar {
         }
     }
 
-    /// The battery, the speaker and a clock that shows only the time tell
-    /// their figure in Windows' own tooltip while pointed at, with no panel
-    /// open: the bar itself is left as it is.
+    pub(super) fn clear_tray_tip(&mut self) {
+        if let Some(tip) = &mut self.status_tip
+            && matches!(tip.showing(), Some(Tip::Tray(_)))
+        {
+            tip.cover(None, 0, String::new);
+        }
+    }
+
+    /// A status update can arrive while the pointer stays still. Only
+    /// replace the text if the original icon still occupies the same slot.
+    pub(super) fn sync_tray_tip(&mut self, look: &super::Look) {
+        let Some(tip) = &mut self.status_tip else {
+            return;
+        };
+        let Some(Tip::Tray(id)) = tip.showing() else {
+            return;
+        };
+        let same_slot = self.zones.iter().any(|&(left, right, action)| {
+            action == Action::TrayIcon(id) && tip.covers(Tip::Tray(id), (left, right))
+        });
+        if !same_slot || !self.visible || self.panel.is_some() || self.tray_drag.is_some() {
+            tip.cover(None, 0, String::new);
+            return;
+        }
+        let old = self.look.as_ref().and_then(|old| old.tray.status(id));
+        let new = look.tray.status(id);
+        if old != new {
+            tip.retell(
+                self.bounds.bottom - self.bounds.top,
+                look.tray.status_text(id),
+            );
+        }
+    }
+
+    /// Tell the status under the pointer using Windows' own tooltip.
     fn update_status_tip(&mut self, x: f32, y: f32) {
         let height = self.bounds.bottom - self.bounds.top;
         let at = if self.held.is_some() || self.panel.is_some() || y < 0.0 || y >= height as f32 {
@@ -379,6 +458,7 @@ impl MenuBar {
                             Tip::Battery
                         }
                         Action::Sound if self.status.volume.is_some() => Tip::Volume,
+                        Action::TrayIcon(id) if self.tray_drag.is_none() => Tip::Tray(*id),
                         _ => return None,
                     };
                     Some((tip, (*left, *right)))
@@ -393,8 +473,31 @@ impl MenuBar {
         let battery = self.look.as_ref().and_then(|look| look.battery);
         let volume = self.status.volume;
         if let Some(status_tip) = &mut self.status_tip {
+            // Ask the existing worker once on entry. It coalesces requests
+            // and refreshes the name independently of the cached bitmap.
+            if let Some((Tip::Tray(id), _)) = at
+                && status_tip.showing() != Some(Tip::Tray(id))
+                && let Some(tray) = &self.tray
+            {
+                tray.refresh();
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: self.hwnd,
+                    dwHoverTime: 0,
+                };
+                // SAFETY: Track a leave on our own live bar, even when it
+                // stays visible and needs no auto-hide pointer timer.
+                unsafe {
+                    let _ = TrackMouseEvent(&mut track);
+                }
+            }
+            let look = self.look.as_ref();
             status_tip.cover(at, height, || match at.map(|(tip, _)| tip) {
                 Some(Tip::Date) => super::clock::long_date(),
+                Some(Tip::Tray(id)) => {
+                    look.map_or_else(String::new, |look| look.tray.status_text(id))
+                }
                 Some(Tip::Battery) => {
                     battery.map_or_else(String::new, |b| format!("{}%", b.percent))
                 }
@@ -916,5 +1019,34 @@ impl MenuBar {
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_repair_a_missing_strip_on_the_same_monitor() {
+        let screen = RECT {
+            left: -1920,
+            top: -1080,
+            right: 0,
+            bottom: 0,
+        };
+        let strip = RECT {
+            bottom: -1045,
+            ..screen
+        };
+        assert!(missing_top_strip(strip, screen, -1080));
+        assert!(missing_top_strip(strip, screen, -1046));
+        assert!(!missing_top_strip(strip, screen, -1045));
+        assert!(!missing_top_strip(strip, screen, -1030));
+        let old = RECT {
+            left: -2560,
+            ..strip
+        };
+        assert!(!missing_top_strip(old, screen, -1080));
+        assert!(!missing_top_strip(RECT::default(), screen, -1080));
     }
 }

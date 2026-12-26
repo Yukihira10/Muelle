@@ -1,6 +1,5 @@
-//! The tooltip of the battery, the speaker and a clock that shows only the
-//! time: Windows' own, as the taskbar's icons have, with their figure. It
-//! leaves the bar as it is: no panel opens and nothing is drawn again.
+//! Native tooltips for the battery, speaker, clock and notification icons.
+//! No panel opens and the tooltip itself does not redraw the bar.
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Controls::{
@@ -19,6 +18,7 @@ pub(super) enum Tip {
     Date,
     Battery,
     Volume,
+    Tray(u64),
 }
 
 /// One tool over the bar's window, moved to the icon under the pointer.
@@ -143,6 +143,12 @@ impl StatusTip {
     /// What it covers now.
     pub(super) fn showing(&self) -> Option<Tip> {
         self.showing.map(|(tip, _)| tip)
+    }
+
+    /// The covered tray icon must still occupy the same slot. A late
+    /// response from the worker must never label the icon that replaced it.
+    pub(super) fn covers(&self, tip: Tip, zone: (f32, f32)) -> bool {
+        self.showing == Some((tip, zone))
     }
 
     /// Says `text` from now on, on the same icon, as the figure changes.

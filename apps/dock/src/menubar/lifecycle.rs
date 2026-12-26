@@ -384,6 +384,7 @@ impl MenuBar {
 
     pub fn set_visible(&mut self, visible: bool) -> Result<()> {
         if !visible {
+            self.clear_tray_tip();
             self.cancel_island_hover();
             self.cancel_panel_close();
             self.keyboard = None;
@@ -394,6 +395,11 @@ impl MenuBar {
             return Ok(());
         }
         self.visible = visible;
+        // Explorer can reset the work area while this bar is hidden.
+        // Let place() make the single reservation as the bar returns.
+        if visible {
+            self.invalidate_missing_strip();
+        }
         if !visible && self.auto_hide {
             self.revealed = false;
         }

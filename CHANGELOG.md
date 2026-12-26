@@ -6,6 +6,26 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- A vertical line shows where a tray icon will land as you drag it along the
+  menu bar. It disappears when you drop the icon or cancel the drag.
+- Point at a tray icon in the menu bar to read the status text Windows makes
+  available for that icon, even if its picture has not changed.
+- If Windows loses the space reserved for the always-visible menu bar, Muelle
+  requests it again so the bar does not cover maximized windows' title bars.
+
+### Español
+
+- Una línea vertical indica dónde quedará el icono de la bandeja al arrastrarlo
+  por la barra de menús. Desaparece al soltar el icono o cancelar el arrastre.
+- Al apuntar a un icono de la bandeja en la barra de menús, se muestra el texto
+  de estado que ofrece Windows, aunque la imagen no haya cambiado.
+- Si Windows pierde el espacio reservado para la barra de menús siempre visible,
+  Muelle vuelve a pedirlo para que no tape el título de las ventanas maximizadas.
+
 ## [0.1.53]
 
 ### English

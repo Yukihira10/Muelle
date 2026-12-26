@@ -245,7 +245,8 @@ impl MenuBar {
         Ok(())
     }
 
-    pub fn tray_context(&self, x: f32, y: f32) {
+    pub fn tray_context(&mut self, x: f32, y: f32) {
+        self.clear_tray_tip();
         match self.tray_action_at(x, y) {
             Some(Action::TrayIcon(id)) => {
                 if let Some(tray) = &self.tray {
@@ -726,6 +727,7 @@ impl MenuBar {
         self.sync_input_timer(shown, input.is_some());
         let look = Look {
             tray: self.tray_snapshot(),
+            tray_marker: None,
             accessories: self
                 .accessories
                 .as_ref()
@@ -969,6 +971,9 @@ impl MenuBar {
     }
 
     pub(super) fn apply_look(&mut self, gfx: &Gfx, mut look: Look) -> Result<()> {
+        // Only the display receiving the drag shows its insertion point.
+        // A drop must repaint even when the icons are already in order.
+        look.tray_marker = self.tray_marker(&look.tray);
         look.active_providers = look.usage.visible_providers(look.active_providers);
         look.usage_enabled &= look.active_providers.any();
         self.panel = available_panel(
@@ -1036,6 +1041,7 @@ impl MenuBar {
             look.panel = None;
             self.build(gfx, &look)?;
         }
+        self.sync_tray_tip(&look);
         self.look = Some(look);
         self.sync_mirrors(gfx);
         self.sync_music_meter();

@@ -42,6 +42,28 @@ impl Snapshot {
     pub fn icons(&self) -> &[Icon] {
         &self.0
     }
+
+    /// Preserve the localized status Explorer exposes, including account
+    /// names. A slot can belong to a different app after reordering.
+    pub fn status(&self, id: u64) -> Option<&str> {
+        self.icons()
+            .iter()
+            .find(|icon| icon.id == id)
+            .map(|icon| icon.name.trim())
+            .filter(|name| !name.is_empty())
+    }
+
+    /// The native control is a single-line tooltip. Some apps put the
+    /// actual status several lines below their name.
+    pub fn status_text(&self, id: u64) -> String {
+        self.status(id)
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" — ")
+    }
 }
 impl PartialEq for Snapshot {
     fn eq(&self, other: &Self) -> bool {
@@ -373,6 +395,25 @@ mod tests {
     #[test]
     fn empty_snapshots_do_not_force_menu_bar_redraws() {
         assert!(Snapshot::default() == Snapshot::default());
+    }
+
+    #[test]
+    fn tray_status_follows_identity_and_can_change_without_new_pixels() {
+        let mut original = Snapshot::fixture(&[7, 8, 9]);
+        let icons = Arc::make_mut(&mut original.0);
+        icons[0].name = "Stretchly — 5 min".into();
+        icons[1].name = "OneDrive — Sincronizando".into();
+        icons[2].name = "  ".into();
+        let mut updated = original.clone();
+        Arc::make_mut(&mut updated.0)[0].name = "Stretchly\r\n\r\n 4 min".into();
+        assert!(original != updated);
+        assert_eq!(original.status(7), Some("Stretchly — 5 min"));
+        let reordered = updated.arranged(&[9, 8, 7]);
+        assert_eq!(reordered.status_text(7), "Stretchly — 4 min");
+        assert_eq!(reordered.status(8), Some("OneDrive — Sincronizando"));
+        assert_eq!(reordered.status(9), None);
+        assert_eq!(reordered.status(10), None);
+        assert!(reordered.status_text(10).is_empty());
     }
 
     #[test]
