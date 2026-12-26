@@ -1056,6 +1056,8 @@ pub struct MenuBar {
     shelf_press: Option<(u64, f32, f32)>,
     /// The user's order of the tray icons, by their Windows id.
     tray_order: Vec<u64>,
+    /// Retained sprite and pixel size on this display, keyed by tray id.
+    tray_visuals: Vec<(u64, SpriteVisual, u32)>,
     tray_drag: Option<tray_drag::TrayDrag>,
     /// A drag started, changed the order, or ended. Refresh the bars before
     /// saving the final order on release.

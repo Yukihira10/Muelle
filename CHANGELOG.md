@@ -10,6 +10,9 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- On Windows builds that supply live tray images, the menu bar now follows
+  Stretchly's countdown or progress icon and OneDrive's sync status. The
+  cached picture remains available if Explorer does not provide frames.
 - A vertical line shows where a tray icon will land as you drag it along the
   menu bar. It disappears when you drop the icon or cancel the drag.
 - Point at a tray icon in the menu bar to read the status text Windows makes
@@ -19,6 +22,9 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Cuando Windows ofrece imágenes de la bandeja en tiempo real, la barra de
+  menús muestra la cuenta atrás o el progreso de Stretchly y la sincronización
+  de OneDrive. Si Explorer no ofrece imágenes, se conserva la imagen en caché.
 - Una línea vertical indica dónde quedará el icono de la bandeja al arrastrarlo
   por la barra de menús. Desaparece al soltar el icono o cancelar el arrastre.
 - Al apuntar a un icono de la bandeja en la barra de menús, se muestra el texto
